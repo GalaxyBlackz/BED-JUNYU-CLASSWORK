@@ -4,13 +4,17 @@ require('dotenv').config();
 const express = require('express');
 const sql = require('mssql');
 
+// SESSION 6 - CHECKPOINT 1
 const bookCopyController = require('./controllers/bookCopyController');
+
+// SESSION 6 - CHECKPOINT 2
+const bookController = require('./controllers/bookController');
 
 const app = express();
 app.use(express.json());
 
 // Database configuration
-const dbConfig = require('./dbConfig'); // Changed for Session 6
+const dbConfig = require('./dbConfig');
 
 // Original home route
 app.get('/', (req, res) => {
@@ -197,128 +201,23 @@ app.delete('/authors/:id', async (req, res) => {
   }
 });
 
-// GET all books
-
 // ========================================
-// LAB 10 - NEW CODE STARTS HERE V
+// SESSION 6 - CHECKPOINT 2 STARTS HERE
 // ========================================
 
-app.get('/books', async (req, res) => {
-  const { title } = req.query;
-  let connection;
+// LAB 10 - GET all books and search by title
+app.get('/books', bookController.getAllBooks);
 
-  try {
-    connection = await sql.connect(dbConfig);
-    const request = connection.request();
+// LAB 6 - GET one book by ISBN
+app.get('/books/:isbn', bookController.getBookByIsbn);
 
-    let query = 'SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book';
-
-    if (title) {
-      query += " WHERE Title LIKE '%' + @title + '%'";
-      request.input('title', sql.VarChar(200), title);
-    }
-
-    const result = await request.query(query);
-    res.status(200).json(result.recordset);
-
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Server error' });
-
-  } finally {
-    if (connection) await connection.close();
-  }
-});
+// LAB 6 - POST a new book and its author
+app.post('/books', bookController.createBook);
 
 // ========================================
-// LAB 10 - NEW CODE ENDS HERE ^
+// SESSION 6 - CHECKPOINT 2 ENDS HERE
 // ========================================
 
-// GET one book by ISBN
-app.get('/books/:isbn', async (req, res) => {
-  let connection;
-
-  try {
-    connection = await sql.connect(dbConfig);
-    const request = connection.request();
-
-    request.input('isbn', sql.Char(10), req.params.isbn);
-
-    const result = await request.query(
-      'SELECT ISBN, Title, YearPublish, PublisherID, BookCat FROM Book WHERE ISBN = @isbn'
-    );
-
-    if (result.recordset.length === 0) {
-      return res.status(404).json({ error: 'Not found' });
-    }
-
-    res.status(200).json(result.recordset[0]);
-
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: 'Database error' });
-
-  } finally {
-    if (connection) await connection.close();
-  }
-});
-
-// POST a new book and its author, in one transaction
-app.post('/books', async (req, res) => {
-  const { isbn, title, yearPublish, publisherId, bookCat, authorId } = req.body;
-
-  let connection;
-  let transaction;
-
-  try {
-    connection = await sql.connect(dbConfig);
-    transaction = new sql.Transaction(connection);
-
-    await transaction.begin();
-
-    const bookRequest = transaction.request();
-
-    bookRequest.input('isbn', sql.Char(10), isbn);
-    bookRequest.input('title', sql.VarChar(200), title);
-    bookRequest.input('yearPublish', sql.Char(4), yearPublish);
-    bookRequest.input('publisherId', sql.SmallInt, publisherId);
-    bookRequest.input('bookCat', sql.Char(2), bookCat);
-
-    const bookResult = await bookRequest.query(
-      'INSERT INTO Book (ISBN, Title, YearPublish, PublisherID, BookCat) ' +
-      'OUTPUT INSERTED.* VALUES (@isbn, @title, @yearPublish, @publisherId, @bookCat)'
-    );
-
-    const authorRequest = transaction.request();
-
-    authorRequest.input('isbn', sql.Char(10), isbn);
-    authorRequest.input('authorId', sql.SmallInt, authorId);
-
-    await authorRequest.query(
-      'INSERT INTO BookAuthor (ISBN, AuthorID) VALUES (@isbn, @authorId)'
-    );
-
-    await transaction.commit();
-
-    res.status(201).json(bookResult.recordset[0]);
-
-  } catch (err) {
-    console.error(err);
-
-    if (transaction) {
-      try {
-        await transaction.rollback();
-      } catch (rollbackErr) {
-        console.error(rollbackErr);
-      }
-    }
-
-    res.status(500).json({ error: 'Database error' });
-
-  } finally {
-    if (connection) await connection.close();
-  }
-});
 
 // ========================================
 // SESSION 6 - CHECKPOINT 1 STARTS HERE
