@@ -134,6 +134,49 @@ async function markReturned(isbn, copyNo) {
     }
 }
 
+
+// LAB 11 STARTS HERE - Step 6
+
+// Add a new copy to an existing book
+async function addCopy(isbn, copyNo, rentalRate) {
+    let connection;
+
+    try {
+
+        // Connect to the NPBookstore database
+        connection = await sql.connect(dbConfig);
+        const request = connection.request();
+
+        // Pass the validated values from the controller
+        // using the correct SQL data types
+        request.input('isbn', sql.Char(10), isbn);
+        request.input('copyNo', sql.TinyInt, copyNo);
+        request.input('rentalRate', sql.SmallMoney, rentalRate);
+
+        // Insert the new copy into the BookCopy table
+        // Set the status to D so the new copy is available
+        // Use today's date without the time to avoid
+        // the DateIn constraint error
+
+        const result = await request.query(
+            "INSERT INTO BookCopy (ISBN, CopyNo, RentalRate, Status, DateIn) " +
+            "OUTPUT INSERTED.* " +
+            "VALUES (@isbn, @copyNo, @rentalRate, 'D', CAST(GETDATE() AS date))"
+        );
+
+        // Return the newly inserted book copy to the controller
+        return result.recordset[0];
+
+    } finally {
+
+        // Close the database connection even if an error occurs
+        if (connection) await connection.close();
+    }
+}
+
+// LAB 11 ENDS HERE
+
+
 // Export all Model functions
 module.exports = {
     getCopy,
@@ -141,5 +184,9 @@ module.exports = {
     deleteCopy,
     checkAvailable,
     markRented,
-    markReturned
+    markReturned,
+
+    // LAB 11 STARTS HERE
+    addCopy
+    // LAB 11 ENDS HERE
 };
